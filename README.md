@@ -16,6 +16,7 @@ Each script removes one more crutch from the solver until neither the physics, n
 4. **`test_reasoning_neural.py`** *(Stage 4 — Compound 2-Switch Vault, Python + PyTorch)*: **Removes hand-written single-switch rule templates.** Replaces the symbolic precondition template with a tiny PyTorch MLP world model (**5,574 params** on Stage 1; **6,859 params** on Stage 2) that learns online from contradictions and runs **mental "what-if" simulations** via input-gradient saliency to discover compound 2-switch `AND` locks without touching the real environment.
 5. **`test_reasoning_neural_planner.py`** *(Stage 5 — Pure Neural World Model + Neural Planner, Python + PyTorch)*: **Removes all remaining hand-written planner crutches** (zero Python goal stack, zero clobber detector/topological sorter, zero 1-bit/2-bit switch enumerator, zero action-effect dictionary). Pairs `TinyWorldModel` with a hindsight self-trained `TinyNeuralPlanner` (**11,153 total params** on Stage 1; **13,728 total params** on Stage 2) and narrow neural-guided mental beam search.
 6. **`test_reasoning_code_synth.py`** *(Stage 6 — Program Synthesis + Recursive Function Abstraction, Python + PyTorch, zero Transformers)*: **Adds compositional abstraction on an opaque 2-register integer machine.** Uses pre-allocated op slots (`MAX_OPS = 12`, **10,640 total params**: `TinyWorldModel = 5,315`, `TinyNeuralPlanner = 5,325`) to compress solved programs into reusable recursive functions (`FN_0`, `FN_1`, ...) and solve multi-test program synthesis tasks in imagination.
+7. **`test_reasoning_control_flow.py`** *(Stage 7 — Emergent Branching & Looping via Live Neural Controller, Python + PyTorch)*: **Removes static straight-line op lists.** Replaces flat sequences with an awake step-by-step `GRUCell` controller (**13,770 total params**: `TinyWorldModel = 4,931`, `LiveNeuralController = 8,839`) trained purely on self-discovered per-example mental traces. Branching (`if`) and dynamic looping (`while y > 0`, generalizing to unseen longer loops `y = 5, 6, 7`) emerge with zero hardcoded `if`/`while` syntax or conditional op buttons.
 
 ## Benchmark Results
 
@@ -50,9 +51,22 @@ Strict budget of `2,000` real interpreter calls/task, **10,640 total params** (`
 | Task 3: `oct_plus_seven_and_save` `(8x+7, x)` | Neural Core (Flat) | Y | Y | 48 | 1170 | 8 | `y = x; x = x + y; x = x + 1; x = x * 2; x = x * 2; x = x + 1; x = x + 1; x = x + 1` |
 | Task 3: `oct_plus_seven_and_save` `(8x+7, x)` | **Neural Core + Recursion** | **Y** | **Y** | **15** | **90** | **3** | `y = x; FN_1; FN_0` |
 
+### Emergent Control Flow: Branching & Looping (`test_reasoning_control_flow.py`)
+
+**13,770 total params** (`TinyWorldModel = 4,931`, `LiveNeuralController (GRUCell) = 8,839`), zero conditional op buttons, zero hardcoded `if`/`while` syntax:
+
+| Task | Agent | Train Acc | Held-Out Acc | Real VM Calls |
+| :--- | :--- | :---: | :---: | :---: |
+| Task 1: `abs_x` `(x, y) -> (\|x\|, y)` | Flat Sequence Core | 0/8 (0%) | 0/6 (0%) | 72 |
+| Task 1: `abs_x` `(x, y) -> (\|x\|, y)` | **Live Neural Controller** | **8/8 (100%)** | **6/6 (100%)** | **89** |
+| Task 2: `max_min_xy` `(max(x,y), min(x,y))` | Flat Sequence Core | 0/10 (0%) | 0/6 (0%) | 72 |
+| Task 2: `max_min_xy` `(max(x,y), min(x,y))` | **Live Neural Controller** | **10/10 (100%)** | **6/6 (100%)** | **96** |
+| Task 3: `add_loop` `(x + y, 0)` *(unseen `y = 5, 6, 7`)* | Flat Sequence Core | 0/10 (0%) | 0/6 (0%) | 72 |
+| Task 3: `add_loop` `(x + y, 0)` *(unseen `y = 5, 6, 7`)* | **Live Neural Controller** | **10/10 (100%)** | **6/6 (100%)** | **210** |
+
 ## Quickstart
 
-Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–6 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
+Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–7 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
 
 ```bash
 # Stage 1: Blocks World v1 (pure Python)
@@ -73,12 +87,15 @@ python3 test_reasoning_neural_planner.py
 
 # Stage 6: Pure Neural Program Synthesis + Recursive Function Abstraction (zero Transformers)
 python3 test_reasoning_code_synth.py
+
+# Stage 7: Live Step-by-Step Neural Controller for Emergent Branching & Looping
+python3 test_reasoning_control_flow.py
 ```
 
 ## Open Next Steps
 
+- **Unified Control Flow + Recursive Abstraction:** Combine Stage 6's callable `FN_k` library with Stage 7's live `GRUCell` controller so learned subroutines can themselves contain loops and branches (e.g., synthesizing multiplication via repeated `add_loop`).
 - **Sample-Efficient Curiosity for Deep Chains:** Tighten Stage 5's real-step efficiency on the 10-register vault via learned frontier-reaching policies and epistemic uncertainty.
-- **Control Flow & Loops in Program Synthesis:** Extend Stage 6's recursive abstraction to conditional branches and bounded loops learned from input/output traces.
 - **Partial Observability & Stochastic Dynamics:** Test online contradiction learning when transitions are noisy or observations are incomplete.
 
 ## License
