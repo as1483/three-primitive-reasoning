@@ -17,6 +17,7 @@ Each script removes one more crutch from the solver until neither the physics, n
 5. **`test_reasoning_neural_planner.py`** *(Stage 5 — Pure Neural World Model + Neural Planner, Python + PyTorch)*: **Removes all remaining hand-written planner crutches** (zero Python goal stack, zero clobber detector/topological sorter, zero 1-bit/2-bit switch enumerator, zero action-effect dictionary). Pairs `TinyWorldModel` with a hindsight self-trained `TinyNeuralPlanner` (**11,153 total params** on Stage 1; **13,728 total params** on Stage 2) and narrow neural-guided mental beam search.
 6. **`test_reasoning_code_synth.py`** *(Stage 6 — Program Synthesis + Recursive Function Abstraction, Python + PyTorch, zero Transformers)*: **Adds compositional abstraction on an opaque 2-register integer machine.** Uses pre-allocated op slots (`MAX_OPS = 12`, **10,640 total params**: `TinyWorldModel = 5,315`, `TinyNeuralPlanner = 5,325`) to compress solved programs into reusable recursive functions (`FN_0`, `FN_1`, ...) and solve multi-test program synthesis tasks in imagination.
 7. **`test_reasoning_control_flow.py`** *(Stage 7 — Emergent Branching & Looping via Live Neural Controller, Python + PyTorch)*: **Removes static straight-line op lists.** Replaces flat sequences with an awake step-by-step `GRUCell` controller (**13,770 total params**: `TinyWorldModel = 4,931`, `LiveNeuralController = 8,839`) trained purely on self-discovered per-example mental traces. Branching (`if`) and dynamic looping (`while y > 0`, generalizing to unseen longer loops `y = 5, 6, 7`) emerge with zero hardcoded `if`/`while` syntax or conditional op buttons.
+8. **`test_reasoning_tool_invention.py`** *(Stage 8 — Autonomous Working-Memory Tool Invention + Pure Neural Planner, Python + PyTorch)*: **Removes hardcoded distance heuristics and human-fed sub-tasks.** Combines `TinyWorldModel` (`5,187` params) + hindsight `TinyNeuralPlanner` (`5,195` params) + live `GRUCell` controller (`9,611` params, **19,993 total**) under a strict `MAX_SEARCH_DEPTH = 6` horizon on a single non-commutative task (`iterated_double_inc`: `(x, y) -> (x*2^y + 2^y - 1, 0)`). When depth-6 search stalls on `y = 3, 4`, the core autonomously extracts repeating MDL motifs into temporary working-memory macros (`WM_0 = [x = x * 2; y = y - 1]`, `WM_1 = [WM_0; x = x + 1]`), cracks the depth wall, generalizes to unseen `y = 5` (15 primitive ops) and `y = 6` (18 primitive ops), and wipes `WM_*` at session end.
 
 ## Benchmark Results
 
@@ -64,9 +65,18 @@ Strict budget of `2,000` real interpreter calls/task, **10,640 total params** (`
 | Task 3: `add_loop` `(x + y, 0)` *(unseen `y = 5, 6, 7`)* | Flat Sequence Core | 0/10 (0%) | 0/6 (0%) | 72 |
 | Task 3: `add_loop` `(x + y, 0)` *(unseen `y = 5, 6, 7`)* | **Live Neural Controller** | **10/10 (100%)** | **6/6 (100%)** | **210** |
 
+### Autonomous Working-Memory Tool Invention (`test_reasoning_tool_invention.py`)
+
+Single hard task `iterated_double_inc` `(x, y) -> (x*2^y + 2^y - 1, 0)`, strict `MAX_SEARCH_DEPTH = 6`, **19,993 total params** (`TinyWorldModel = 5,187`, `TinyNeuralPlanner = 5,195`, `LiveNeuralController = 9,611`), zero hardcoded distance heuristics:
+
+| Agent | Train Solved (Before -> After) | Held-Out Acc (`y <= 6`) | Invented Tools (Wiped Post-Session) | Real VM Calls |
+| :--- | :---: | :---: | :---: | :---: |
+| Baseline (No Tool Invention) | 8/10 -> 8/10 | 2/6 (33%) | 0 | 146 |
+| **Autonomous Tool Invention Core** | **8/10 -> 10/10** | **6/6 (100%)** | **2** (`WM_0 = [x*2; y-1]`, `WM_1 = [WM_0; x+1]`) | **231** |
+
 ## Quickstart
 
-Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–7 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
+Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–8 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
 
 ```bash
 # Stage 1: Blocks World v1 (pure Python)
@@ -90,12 +100,15 @@ python3 test_reasoning_code_synth.py
 
 # Stage 7: Live Step-by-Step Neural Controller for Emergent Branching & Looping
 python3 test_reasoning_control_flow.py
+
+# Stage 8: Autonomous Working-Memory Tool Invention + Pure Neural Planner
+python3 test_reasoning_tool_invention.py
 ```
 
 ## Open Next Steps
 
-- **Unified Control Flow + Recursive Abstraction:** Combine Stage 6's callable `FN_k` library with Stage 7's live `GRUCell` controller so learned subroutines can themselves contain loops and branches (e.g., synthesizing multiplication via repeated `add_loop`).
 - **Sample-Efficient Curiosity for Deep Chains:** Tighten Stage 5's real-step efficiency on the 10-register vault via learned frontier-reaching policies and epistemic uncertainty.
+- **Persistent vs. Ephemeral Tool Consolidation:** Automatically promote working-memory tools (`WM_*`) that recur across multiple independent sessions into long-term skill memory.
 - **Partial Observability & Stochastic Dynamics:** Test online contradiction learning when transitions are noisy or observations are incomplete.
 
 ## License
