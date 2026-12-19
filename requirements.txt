@@ -1,0 +1,4 @@
+# Scripts 1-3 (test_reasoning_blocks.py, test_reasoning_blocks_v2.py,
+# test_reasoning_opaque.py) are pure Python with zero external dependencies.
+# Only Stage 4 (test_reasoning_neural.py) requires PyTorch (CPU build is fine).
+torch
