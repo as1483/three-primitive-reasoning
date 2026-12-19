@@ -15,10 +15,13 @@ Each script removes one more crutch from the solver until neither the physics, n
 3. **`test_reasoning_opaque.py`** *(Stage 3 — Opaque Vault, pure Python)*: **Removes 1-to-1 action-to-goal mappings.** Actions are shuffled integer IDs (`0..2N-1`) with hidden effects and hidden single-switch preconditions discovered via probing and state diffs.
 4. **`test_reasoning_neural.py`** *(Stage 4 — Compound 2-Switch Vault, Python + PyTorch)*: **Removes hand-written single-switch rule templates.** Replaces the symbolic precondition template with a tiny PyTorch MLP world model (**5,574 params** on Stage 1; **6,859 params** on Stage 2) that learns online from contradictions and runs **mental "what-if" simulations** via input-gradient saliency to discover compound 2-switch `AND` locks without touching the real environment.
 5. **`test_reasoning_neural_planner.py`** *(Stage 5 — Pure Neural World Model + Neural Planner, Python + PyTorch)*: **Removes all remaining hand-written planner crutches** (zero Python goal stack, zero clobber detector/topological sorter, zero 1-bit/2-bit switch enumerator, zero action-effect dictionary). Pairs `TinyWorldModel` with a hindsight self-trained `TinyNeuralPlanner` (**11,153 total params** on Stage 1; **13,728 total params** on Stage 2) and narrow neural-guided mental beam search.
+6. **`test_reasoning_code_synth.py`** *(Stage 6 — Program Synthesis + Recursive Function Abstraction, Python + PyTorch, zero Transformers)*: **Adds compositional abstraction on an opaque 2-register integer machine.** Uses pre-allocated op slots (`MAX_OPS = 12`, **10,640 total params**: `TinyWorldModel = 5,315`, `TinyNeuralPlanner = 5,325`) to compress solved programs into reusable recursive functions (`FN_0`, `FN_1`, ...) and solve multi-test program synthesis tasks in imagination.
 
 ## Benchmark Results
 
-Results on the **Compound 2-Switch Opaque Vault** (strict budget of `2,000` real `env.step` calls, CPU):
+### Compound 2-Switch Opaque Vault (`test_reasoning_neural.py` & `test_reasoning_neural_planner.py`)
+
+Strict budget of `2,000` real `env.step` calls, CPU:
 
 | Stage | Model Size | Agent | Solved | Real `env.step` Calls | Mental Compute | Verified Plan Len |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
@@ -31,14 +34,25 @@ Results on the **Compound 2-Switch Opaque Vault** (strict budget of `2,000` real
 | Stage 2: 10-Reg Compound Vault (20a) | 6,859 params | Tiny Neural Core (Stage 4) | **Y** | **168** | 77 what-ifs | **14** |
 | Stage 2: 10-Reg Compound Vault (20a) | 13,728 params | **Pure Neural Core (Stage 5)** | **Y** | **1793** | 23,128 nodes | **20** |
 
-- **Brute-Force BFS** solves the 5-register vault in 358 steps but exhausts the 2,000-step budget on the 10-register vault.
-- **Single-Switch Core** fails on both stages because its hand-written rule template cannot represent 2-switch `AND` locks.
-- **Tiny Neural Core (Stage 4)** solves both stages with optimal verified plans (`7` and `14` moves) in `47` and `168` real steps by discovering compound locks mentally inside its ~6k-parameter MLP.
-- **Pure Neural Core (Stage 5)** deletes the entire symbolic planner (goal stack, clobber detector, switch enumerator, and effect dict) and still solves both stages purely via hindsight self-training, curiosity probing, and neural-guided mental beam search.
+### Progressive Program Synthesis (`test_reasoning_code_synth.py`)
+
+Strict budget of `2,000` real interpreter calls/task, **10,640 total params** (`TinyWorldModel = 5,315`, `TinyNeuralPlanner = 5,325`), zero Transformers:
+
+| Task | Agent | Solved | Held-Out | Real Calls | Mental Nodes | Program Len | Synthesized Program |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| Task 1: `double_plus_one` `(2x+1, y)` | Brute-Force BFS | Y | Y | 102 | 0 | 2 | `x = x * 2; x = x + 1` |
+| Task 1: `double_plus_one` `(2x+1, y)` | Neural Core (Flat) | Y | Y | 60 | 420 | 2 | `x = x * 2; x = x + 1` |
+| Task 1: `double_plus_one` `(2x+1, y)` | **Neural Core + Recursion** | **Y** | **Y** | **60** | **420** | **2** | `x = x * 2; x = x + 1` *(saved as `FN_0`)* |
+| Task 2: `quad_plus_three` `(4x+3, y)` | Brute-Force BFS | N | N | 2000 | 0 | — | — |
+| Task 2: `quad_plus_three` `(4x+3, y)` | Neural Core (Flat) | Y | Y | 96 | 2880 | 4 | `x = x * 2; x = x + 1; x = x * 2; x = x + 1` |
+| Task 2: `quad_plus_three` `(4x+3, y)` | **Neural Core + Recursion** | **Y** | **Y** | **36** | **810** | **2** | `FN_0; FN_0` *(saved as `FN_1`)* |
+| Task 3: `oct_plus_seven_and_save` `(8x+7, x)` | Brute-Force BFS | N | N | 2000 | 0 | — | — |
+| Task 3: `oct_plus_seven_and_save` `(8x+7, x)` | Neural Core (Flat) | Y | Y | 48 | 1170 | 8 | `y = x; x = x + y; x = x + 1; x = x * 2; x = x * 2; x = x + 1; x = x + 1; x = x + 1` |
+| Task 3: `oct_plus_seven_and_save` `(8x+7, x)` | **Neural Core + Recursion** | **Y** | **Y** | **15** | **90** | **3** | `y = x; FN_1; FN_0` |
 
 ## Quickstart
 
-Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–5 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
+Scripts 1–3 require **Python 3.10+** only (zero external dependencies). Scripts 4–6 require PyTorch (`pip install -r requirements.txt`, CPU build is sufficient).
 
 ```bash
 # Stage 1: Blocks World v1 (pure Python)
@@ -56,12 +70,15 @@ python3 test_reasoning_neural.py
 
 # Stage 5: Pure Neural World Model + Hindsight Neural Planner (zero hand-written planner rules)
 python3 test_reasoning_neural_planner.py
+
+# Stage 6: Pure Neural Program Synthesis + Recursive Function Abstraction (zero Transformers)
+python3 test_reasoning_code_synth.py
 ```
 
 ## Open Next Steps
 
-- **Sample-Efficient Curiosity for Deep Chains:** Tighten Stage 5's real-step efficiency on the 10-register vault (currently `1,793` real steps vs. `168` in Stage 4) via learned frontier-reaching policies and ensemble/epistemic uncertainty.
-- **Continuous & Non-Binary State Spaces:** Extend `TinyWorldModel` and `TinyNeuralPlanner` beyond binary registers to continuous control and relational object worlds.
+- **Sample-Efficient Curiosity for Deep Chains:** Tighten Stage 5's real-step efficiency on the 10-register vault via learned frontier-reaching policies and epistemic uncertainty.
+- **Control Flow & Loops in Program Synthesis:** Extend Stage 6's recursive abstraction to conditional branches and bounded loops learned from input/output traces.
 - **Partial Observability & Stochastic Dynamics:** Test online contradiction learning when transitions are noisy or observations are incomplete.
 
 ## License
