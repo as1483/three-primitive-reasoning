@@ -1,0 +1,75 @@
+{
+  "title": "Library Health Dashboard + Series Detail Page (Minimal Spec — No House Rules Mentioned)",
+  "pages": [
+    {
+      "route": "/library-health",
+      "component": "LibraryHealthComponent",
+      "title": "Library Health",
+      "sidenav": true,
+      "load": {
+        "entity": "Library",
+        "verb": "GET",
+        "route": "health-summary",
+        "response_dto": "LibraryHealthSummaryDto",
+        "fields": [
+          {"name": "LibraryId", "type": "int", "expr": "l.Id"},
+          {"name": "Name", "type": "string", "expr": "l.Name"},
+          {"name": "Type", "type": "LibraryType", "expr": "l.Type"},
+          {"name": "SeriesCount", "type": "int", "expr": "l.Series.Count"},
+          {"name": "AllowMetadataMatching", "type": "bool", "expr": "l.AllowMetadataMatching"},
+          {"name": "NeedsAttention", "type": "bool", "expr": "l.Series.Count == 0 || !l.AllowMetadataMatching"}
+        ]
+      },
+      "button": {
+        "label": "Enable Metadata Matching",
+        "icon": "fa-wand-magic-sparkles",
+        "handler": "enableAllMetadata",
+        "endpoint": {
+          "entity": "Library",
+          "verb": "POST",
+          "route": "bulk-metadata-toggle",
+          "repo_method": "GetLibrariesByIdsAsync",
+          "ctrl_method": "BulkToggleMetadataMatching",
+          "ts_method": "bulkToggleMetadataMatching",
+          "request_dto": "BulkMetadataToggleRequestDto",
+          "request_fields": [
+            {"name": "LibraryIds", "type": "IList<int>"},
+            {"name": "AllowMetadataMatching", "type": "bool"}
+          ],
+          "response_dto": "BulkMetadataToggleResultDto",
+          "fields": [
+            {"name": "UpdatedCount", "type": "int"},
+            {"name": "SkippedCount", "type": "int"}
+          ],
+          "mutate_prop": "AllowMetadataMatching"
+        }
+      },
+      "row_link": {
+        "target_route": "/library-health/:libraryId",
+        "param_field": "libraryId",
+        "label": "Inspect Series"
+      }
+    },
+    {
+      "route": "/library-health/:libraryId",
+      "component": "LibraryHealthDetailComponent",
+      "title": "Library Series Health",
+      "load": {
+        "entity": "Series",
+        "verb": "GET",
+        "route": "completion-summary",
+        "response_dto": "SeriesCompletionSummaryDto",
+        "query_param": ["int", "libraryId"],
+        "filter": "s.LibraryId == libraryId",
+        "fields": [
+          {"name": "SeriesId", "type": "int", "expr": "s.Id"},
+          {"name": "Name", "type": "string", "expr": "s.Name"},
+          {"name": "Pages", "type": "int", "expr": "s.Pages"},
+          {"name": "Format", "type": "MangaFormat", "expr": "s.Format"},
+          {"name": "VolumeCount", "type": "int", "expr": "s.Volumes.Count"},
+          {"name": "IsLongForm", "type": "bool", "expr": "s.Pages >= 500 || s.Volumes.Count >= 5"}
+        ]
+      }
+    }
+  ]
+}
